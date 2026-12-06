@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Stundennachweis – Prototyp</title>
+<title>Stundennachweis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -674,6 +674,198 @@
   </div>
 </div>
 
+<script src="vendor/supabase-js-2.120.0.js"></script>
+<script>
+/* ================= App-Version, Speicher & Cloud-Sync =================
+   Im Claude-Artifact gibt es window.storage. Läuft die App eigenständig
+   (eigenes Hosting), wird dieselbe API über localStorage bereitgestellt und
+   bei angemeldetem Konto mit Supabase synchronisiert. */
+window.APP_VERSION = "0.11.0";
+window.CLOUD_CONFIG = {
+  url: "https://lnugbfcxjcvloynpvrhz.supabase.co",
+  // öffentlicher Schlüssel (publishable), darf im Frontend stehen
+  key: "sb_publishable_BGFEqWvls4teoqxTvSHFGg_25kMyqqg"
+};
+(function(){
+  const NATIVE = !!(window.storage && typeof window.storage.get === "function");
+  window.Cloud = { available:false, user:null, isManufacturer:false, lastSync:null, onChange:null };
+  if(NATIVE) return; // im Claude-Artifact: native Speicherung, kein Cloud-Sync
+
+  const PREFIX = "zeiterfassung:";
+  const META_KEY = "zeiterfassung-meta:mtimes"; // Änderungszeit je Schlüssel, wird nicht synchronisiert
+  const LINK_KEY = "zeiterfassung-meta:synced-user"; // Konto, mit dem dieses Gerät zuletzt abgeglichen hat
+  let ls = null;
+  try{ ls = window.localStorage; ls.setItem("__probe__","1"); ls.removeItem("__probe__"); }catch(e){ ls = null; }
+  const mem = new Map();
+  const raw = {
+    get: k => ls ? ls.getItem(k) : (mem.has(k) ? mem.get(k) : null),
+    set: (k,v) => ls ? ls.setItem(k,v) : mem.set(k,v),
+    del: k => ls ? ls.removeItem(k) : mem.delete(k),
+    keys: () => ls ? Object.keys(ls) : Array.from(mem.keys())
+  };
+  const readMeta = () => { try{ return JSON.parse(raw.get(META_KEY) || "{}"); }catch(e){ return {}; } };
+  const writeMeta = m => raw.set(META_KEY, JSON.stringify(m));
+  function touch(key){ const m = readMeta(); m[key] = new Date().toISOString(); writeMeta(m); }
+
+  let pushTimer = null;
+  function schedulePush(){ clearTimeout(pushTimer); pushTimer = setTimeout(()=>Cloud.syncNow().catch(()=>{}), 1500); }
+
+  window.storage = {
+    async get(key){
+      const v = raw.get(key);
+      if(v === null || v === undefined) throw new Error("Key not found: " + key);
+      return { key, value: v, shared:false };
+    },
+    async set(key, value){
+      raw.set(key, String(value));
+      if(key.startsWith(PREFIX)){ touch(key); if(Cloud.user) schedulePush(); }
+      return { key, value: String(value), shared:false };
+    },
+    async delete(key){ raw.del(key); return { key, deleted:true, shared:false }; },
+    async list(prefix){ return { keys: raw.keys().filter(k => !prefix || k.startsWith(prefix)), prefix, shared:false }; }
+  };
+  if(!ls) console.warn("localStorage nicht verfügbar – Daten werden nur bis zum Schließen gehalten.");
+
+  /* ---------- Supabase ---------- */
+  const cfg = window.CLOUD_CONFIG || {};
+  if(!cfg.url || !cfg.key || !window.supabase || !window.supabase.createClient) return;
+  const sb = window.supabase.createClient(cfg.url, cfg.key, {
+    auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }
+  });
+  Cloud.available = true;
+  Cloud.client = sb;
+  const notify = () => { try{ Cloud.onChange && Cloud.onChange(); }catch(e){} };
+  const de = msg => {
+    const m = String(msg || "");
+    if(/invalid login/i.test(m)) return "E-Mail oder Passwort falsch.";
+    if(/email not confirmed/i.test(m)) return "Bitte bestätige zuerst deine E-Mail-Adresse.";
+    if(/already registered|already been registered/i.test(m)) return "Für diese E-Mail gibt es schon ein Konto.";
+    if(/password/i.test(m) && /least|short|weak/i.test(m)) return "Das Passwort ist zu kurz oder zu schwach (mindestens 8 Zeichen).";
+    if(/failed to fetch|network/i.test(m)) return "Keine Verbindung zum Server.";
+    return m || "Unbekannter Fehler.";
+  };
+
+  let syncing = null;
+  Cloud.syncNow = async function(){
+    if(!Cloud.user) return { changed:false };
+    if(syncing) return syncing;
+    syncing = (async ()=>{
+      const uid = Cloud.user.id;
+      const { data: rows, error } = await sb.from("user_kv").select("key,value,updated_at").eq("user_id", uid);
+      if(error) throw new Error(de(error.message));
+      const meta = readMeta();
+      const remote = new Map(rows.map(r => [r.key, r]));
+      let changed = false;
+      // Erster Abgleich dieses Kontos auf diesem Gerät: Serverstand hat Vorrang,
+      // lokale Tage, die am Server fehlen, werden in die Einträge übernommen.
+      const linked = raw.get(LINK_KEY);
+      const firstSync = linked !== uid;
+      if(linked && linked !== uid){
+        // Kontowechsel auf diesem Gerät: Daten des vorherigen Kontos nicht übernehmen
+        for(const k of raw.keys()){
+          if(k.startsWith(PREFIX) && !remote.has(k)){ raw.del(k); delete meta[k]; changed = true; }
+        }
+      } else if(firstSync){
+        const ENTRIES = PREFIX + "entries";
+        const r = remote.get(ENTRIES), local = raw.get(ENTRIES);
+        if(r && local){
+          try{
+            const merged = Object.assign({}, JSON.parse(local), JSON.parse(r.value));
+            const v = JSON.stringify(merged);
+            if(v !== local){ raw.set(ENTRIES, v); changed = true; }
+            if(v !== r.value){ meta[ENTRIES] = new Date().toISOString(); remote.delete(ENTRIES); } // zusammengeführt → hochladen
+            else { meta[ENTRIES] = r.updated_at; remote.delete(ENTRIES); }
+          }catch(e){}
+        }
+      }
+      // Server neuer oder lokal unbekannt → lokal übernehmen
+      for(const r of remote.values()){
+        const localT = meta[r.key] ? Date.parse(meta[r.key]) : 0;
+        if(firstSync || raw.get(r.key) === null || Date.parse(r.updated_at) > localT){
+          if(raw.get(r.key) !== r.value){ raw.set(r.key, r.value); changed = true; }
+          meta[r.key] = r.updated_at;
+        }
+      }
+      writeMeta(meta);
+      // Lokal neuer oder auf dem Server fehlend → hochladen
+      const up = [];
+      for(const k of raw.keys()){
+        if(!k.startsWith(PREFIX)) continue;
+        const r = remote.get(k);
+        const localT = meta[k] ? Date.parse(meta[k]) : 0;
+        if(!r || localT > Date.parse(r.updated_at)){
+          up.push({ user_id: uid, key: k, value: raw.get(k), updated_at: meta[k] || new Date().toISOString() });
+        }
+      }
+      if(up.length){
+        const { error: e2 } = await sb.from("user_kv").upsert(up, { onConflict:"user_id,key" });
+        if(e2) throw new Error(de(e2.message));
+      }
+      raw.set(LINK_KEY, uid);
+      Cloud.lastSync = new Date();
+      notify();
+      return { changed, uploaded: up.length };
+    })();
+    try{ return await syncing; } finally { syncing = null; }
+  };
+
+  async function afterLogin(user){
+    Cloud.user = user;
+    sb.from("profiles").upsert({ id:user.id, last_seen_at:new Date().toISOString(), app_version:window.APP_VERSION }, { onConflict:"id" })
+      .then(({error})=>{ if(error) console.warn("Profil:", error.message); });
+    const { data, error } = await sb.rpc("is_manufacturer");
+    Cloud.isManufacturer = !error && data === true;
+    notify();
+    try{
+      const res = await Cloud.syncNow();
+      if(res.changed){ sessionStorage.setItem("zeiterfassung-meta:reloaded","1"); location.reload(); }
+    }catch(e){ console.warn("Sync fehlgeschlagen:", e.message); Cloud.lastError = e.message; notify(); }
+  }
+
+  Cloud.signIn = async (email, password) => {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if(error) throw new Error(de(error.message));
+    await afterLogin(data.user);
+  };
+  Cloud.signUp = async (email, password) => {
+    const { data, error } = await sb.auth.signUp({ email, password, options:{ emailRedirectTo: location.origin + location.pathname } });
+    if(error) throw new Error(de(error.message));
+    if(data.session){ await afterLogin(data.user); return { confirmed:true }; }
+    return { confirmed:false };
+  };
+  Cloud.resetPassword = async (email) => {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if(error) throw new Error(de(error.message));
+  };
+  Cloud.updatePassword = async (password) => {
+    const { error } = await sb.auth.updateUser({ password });
+    if(error) throw new Error(de(error.message));
+    Cloud.passwordRecovery = false; notify();
+  };
+  Cloud.signOut = async () => {
+    try{ await Cloud.syncNow(); }catch(e){}
+    await sb.auth.signOut();
+    Cloud.user = null; Cloud.isManufacturer = false; Cloud.lastSync = null; notify();
+  };
+
+  sb.auth.onAuthStateChange((event, session)=>{
+    if(event === "PASSWORD_RECOVERY"){ Cloud.passwordRecovery = true; notify(); }
+    if(event === "SIGNED_OUT"){ Cloud.user = null; Cloud.isManufacturer = false; notify(); }
+  });
+  Cloud.ready = sb.auth.getSession().then(async ({ data })=>{
+    if(data && data.session && data.session.user){
+      if(sessionStorage.getItem("zeiterfassung-meta:reloaded")){
+        sessionStorage.removeItem("zeiterfassung-meta:reloaded");
+        Cloud.user = data.session.user; Cloud.lastSync = new Date();
+        const r = await sb.rpc("is_manufacturer"); Cloud.isManufacturer = !r.error && r.data === true; notify();
+      } else {
+        await afterLogin(data.session.user);
+      }
+    }
+  }).catch(e=>console.warn("Sitzung:", e.message));
+  window.addEventListener("online", ()=>{ if(Cloud.user) schedulePush(); });
+})();
+</script>
 <script>
 (function(){
   let CATS = {
@@ -797,7 +989,7 @@
       const res = await window.storage.get(STORAGE_KEY, false);
       if(res && res.value){ entries = JSON.parse(res.value); return; }
     }catch(e){ /* kein Eintrag vorhanden */ }
-    seedDemoData();
+    entries = {}; // neue Nutzer starten ohne Demo-Daten
     await saveEntries();
   }
   async function loadTheme(){
@@ -955,21 +1147,6 @@
   async function toggleTheme(){
     document.body.classList.toggle("dark");
     try{ await window.storage.set(THEME_KEY, document.body.classList.contains("dark") ? "dark":"light", false); }catch(e){}
-  }
-
-  function seedDemoData(){
-    const now = new Date();
-    const mk = (offsetDays, blocks, category, note) => {
-      const d = new Date(now); d.setDate(d.getDate()-offsetDays);
-      entries[dstr(d)] = { blocks, category, note };
-    };
-    mk(0, [{start:"07:00",end:"12:00"},{start:"13:00",end:"17:30"}], "Montage", "Keilhartholzplatten montiert, Träger im Erdgeschoss gesetzt, Material angeliefert.");
-    mk(1, [{start:"07:00",end:"12:00"},{start:"13:00",end:"18:00"}], "Montage", "Dachstuhl OG weiter aufgerichtet, Baustelle gereinigt.");
-    mk(2, [{start:"06:30",end:"11:00"}], "Anfahrt", "Anfahrt zur Baustelle Dornbirn, Material geladen.");
-    mk(3, [{start:"08:00",end:"16:00"}], "Werkstatt", "Zuschnitt Träger, Vorbereitung für Montage nächste Woche.");
-    mk(5, [{start:"07:00",end:"15:00"}], "Planung", "Planbesprechung mit Bauleiter, Aufmaß Fenster genommen.");
-    mk(8, [{start:"00:00",end:"00:00"}], "Urlaub", "Urlaub.");
-    mk(10, [{start:"07:00",end:"12:00"},{start:"13:00",end:"18:00"}], "Montage", "Fenster EG eingebaut, Abdichtung Dach kontrolliert.");
   }
 
   /* ---------- Berechnungen ---------- */
@@ -2829,27 +3006,6 @@
   document.getElementById("menu-sub-back").onclick = closeMenuSub;
   document.getElementById("menu-sub-overlay").addEventListener("click", (e)=>{ if(e.target.id==="menu-sub-overlay") closeMenuSub(); });
 
-  const BULK_PATCH_KEY = "zeiterfassung:patch-mo-do-7-12-13-18";
-  async function applyRequestedBulkEntries(){
-    try{
-      const check = await window.storage.get(BULK_PATCH_KEY, false);
-      if(check && check.value === "done") return;
-    }catch(e){ /* noch nicht gesetzt, also anwenden */ }
-    const week = weekRange(new Date());
-    for(let i=0;i<4;i++){ // Montag bis Donnerstag
-      const dt = dstr(week[i]);
-      const existing = entries[dt];
-      entries[dt] = {
-        blocks: [{start:"07:00", end:"12:00"},{start:"13:00", end:"18:00"}],
-        category: existing ? existing.category : "",
-        note: existing ? existing.note : ""
-      };
-    }
-    await saveEntries();
-    try{ await window.storage.set(BULK_PATCH_KEY, "done", false); }catch(e){}
-  }
-
-  const CLEAR_ALL_PATCH_KEY = "zeiterfassung:patch-clear-all-1";
   const DIET_RATES_PATCH_KEY = "zeiterfassung:patch-diet-rates-1";
   async function applyDietRatesPatch(){
     try{
@@ -2860,15 +3016,6 @@
     TRADES.bau.diets = { naechtigung:30, tagesdiaet:[{minHours:5, amount:13.20},{minHours:9, amount:22}] };
     await saveTrades();
     try{ await window.storage.set(DIET_RATES_PATCH_KEY, "done", false); }catch(e){}
-  }
-  async function applyClearAllPatch(){
-    try{
-      const check = await window.storage.get(CLEAR_ALL_PATCH_KEY, false);
-      if(check && check.value === "done") return;
-    }catch(e){ /* noch nicht angewendet */ }
-    entries = {};
-    await saveEntries();
-    try{ await window.storage.set(CLEAR_ALL_PATCH_KEY, "done", false); }catch(e){}
   }
 
   /* ================= Hamburger-Menü / Einstellungen ================= */
@@ -2969,6 +3116,9 @@
   }
 
   const MENU_STRUCTURE = [
+    { id:"konto", icon:"profil", title:"Konto & Cloud", items:[
+        { id:"k-konto", label:"Konto & Synchronisation", type:"action", action:"openAccount", valueCompute:"accountStatus" },
+    ]},
     { id:"profil", icon:"profil", title:"Profil", items:[
         { id:"p-name", label:"Name", type:"text", key:"profileName" },
         { id:"p-firma", label:"Firma", type:"text", key:"profileCompany" },
@@ -3032,7 +3182,7 @@
     ]},
     { id:"daten", icon:"daten", title:"Daten", items:[
         { id:"da-lokal", label:"Lokale Speicherung", type:"info", staticText:"Aktiv" },
-        { id:"da-icloud", label:"iCloud-Synchronisation", type:"toggle", key:"icloudSync" },
+        { id:"da-cloud", label:"Cloud-Synchronisation", type:"action", action:"openAccount", valueCompute:"accountStatus" },
         { id:"da-backup", label:"Backup erstellen", type:"action", action:"createBackup" },
         { id:"da-restore", label:"Backup wiederherstellen", type:"action", action:"restoreBackup" },
         { id:"da-pdf", label:"Export als PDF", type:"action", action:"exportPdf" },
@@ -3071,7 +3221,7 @@
         { id:"r-oss", label:"Open-Source-Lizenzen", type:"static-page", page:"oss" },
     ]},
     { id:"ueber", icon:"ueber", title:"Über die App", items:[
-        { id:"ue-version", label:"Versionsnummer", type:"info", staticText:"Prototyp 0.9" },
+        { id:"ue-version", label:"Versionsnummer", type:"info", staticText:"Version " + window.APP_VERSION },
         { id:"ue-changelog", label:"Changelog", type:"static-page", page:"changelog" },
         { id:"ue-entwickler", label:"Entwickler", type:"info", staticText:"Erstellt mit Claude" },
         { id:"ue-tech", label:"Verwendete Technologien", type:"info", staticText:"HTML · CSS · JavaScript" },
@@ -3177,6 +3327,7 @@
   }
 
   const MENU_COMPUTES = {
+    accountStatus: ()=> !window.Cloud.available ? "Nicht verfügbar" : (window.Cloud.user ? "Angemeldet" : "Abgemeldet"),
     defaultSiteLabel: ()=> APP_SETTINGS.defaultSite ? siteLabel(APP_SETTINGS.defaultSite) : "Keine ausgewählt",
     sollMonat: ()=>{
       const weeklyHours = TRADES[selectedTrade]?.hours || 39;
@@ -3226,6 +3377,7 @@
   };
 
   const MENU_ACTIONS = {
+    openAccount: ()=> openAccountPage(),
     defaultHours: ()=>openManagerFromMenu(openDefaultHoursManager),
     categoryManager: ()=>openManagerFromMenu(openCategoryManager),
     tradeManager: ()=>openManagerFromMenu(openTradeManager),
@@ -3350,7 +3502,7 @@
       else{ showToast("Teilen wird von diesem Browser nicht unterstützt"); }
     },
     reportBug: ()=>{
-      const body = encodeURIComponent("Beschreibe kurz, was passiert ist und was du erwartet hättest:\n\n\n\nGerät/Browser: \nApp-Version: Prototyp 0.9");
+      const body = encodeURIComponent("Beschreibe kurz, was passiert ist und was du erwartet hättest:\n\n\n\nGerät/Browser: \nApp-Version: " + window.APP_VERSION);
       window.location.href = `mailto:feedback@example.com?subject=${encodeURIComponent("Fehlerbericht – Stundennachweis")}&body=${body}`;
     },
     sendSuggestion: ()=>{
@@ -3405,6 +3557,70 @@
 
   function openMenu(){ openMenuCats = openMenuCats.size ? openMenuCats : new Set(); renderMenuDrawer(); document.getElementById("menu-overlay").classList.add("open"); }
   function closeMenu(){ document.getElementById("menu-overlay").classList.remove("open"); }
+  /* ================= Konto & Cloud-Sync ================= */
+  const ACC_INPUT = 'style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--glass-border); background:var(--glass-bg); color:var(--text); font-size:14px; margin-bottom:12px;"';
+  function openAccountPage(){
+    const C = window.Cloud;
+    let html;
+    if(!C.available){
+      html = `<p>Die Cloud-Synchronisation ist in dieser Umgebung nicht verfügbar. Deine Daten werden auf diesem Gerät gespeichert.</p>`;
+    } else if(C.passwordRecovery){
+      html = `<h3>Neues Passwort</h3>
+        <input type="password" id="acc-newpw" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" ${ACC_INPUT}/>
+        <button class="primary-btn" id="acc-setpw">Passwort speichern</button>
+        <p id="acc-msg" style="margin-top:12px;"></p>`;
+    } else if(C.user){
+      html = `<h3>Angemeldet</h3>
+        <p>${escapeHtml(C.user.email || "")}${C.isManufacturer ? " · <b>Hersteller</b>" : ""}</p>
+        <p>Letzte Synchronisation: ${C.lastSync ? C.lastSync.toLocaleString("de-AT") : "noch keine"}</p>
+        ${C.lastError ? `<p style="color:var(--cat-krank);">${escapeHtml(C.lastError)}</p>` : ""}
+        <button class="primary-btn" id="acc-sync">Jetzt synchronisieren</button>
+        <button class="secondary-btn" id="acc-logout">Abmelden</button>
+        <p id="acc-msg" style="margin-top:12px;"></p>
+        <h3>Was wird gespeichert?</h3>
+        <p>Deine Einträge und Einstellungen werden verschlüsselt übertragen und auf Servern in Frankfurt gespeichert. Nur du kannst sie lesen. Abmelden lässt die Daten auf diesem Gerät.</p>`;
+    } else {
+      html = `<p>Mit einem Konto werden deine Einträge gesichert und zwischen Geräten abgeglichen. Ohne Konto bleibt alles nur auf diesem Gerät.</p>
+        <label class="field-label">E-Mail</label>
+        <input type="email" id="acc-email" autocomplete="email" placeholder="du@beispiel.at" ${ACC_INPUT}/>
+        <label class="field-label">Passwort</label>
+        <input type="password" id="acc-pw" autocomplete="current-password" placeholder="Mindestens 8 Zeichen" ${ACC_INPUT}/>
+        <button class="primary-btn" id="acc-login">Anmelden</button>
+        <button class="secondary-btn" id="acc-register">Neues Konto erstellen</button>
+        <button class="secondary-btn" id="acc-forgot">Passwort vergessen</button>
+        <p id="acc-msg" style="margin-top:12px;"></p>`;
+    }
+    openMenuSub("Konto & Cloud", html);
+    const msg = t => { const el = document.getElementById("acc-msg"); if(el) el.textContent = t; };
+    const busy = async (fn)=>{ try{ msg("Bitte warten…"); await fn(); }catch(e){ msg(e.message); } };
+    const val = id => (document.getElementById(id)?.value || "").trim();
+    const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
+    on("acc-login", ()=>busy(async ()=>{ await C.signIn(val("acc-email"), val("acc-pw")); openAccountPage(); }));
+    on("acc-register", ()=>busy(async ()=>{
+      if(val("acc-pw").length < 8) throw new Error("Das Passwort braucht mindestens 8 Zeichen.");
+      const r = await C.signUp(val("acc-email"), val("acc-pw"));
+      if(r.confirmed) openAccountPage(); else msg("Fast geschafft: Wir haben dir einen Bestätigungslink per E-Mail geschickt.");
+    }));
+    on("acc-forgot", ()=>busy(async ()=>{
+      if(!val("acc-email")) throw new Error("Bitte zuerst die E-Mail-Adresse eintragen.");
+      await C.resetPassword(val("acc-email")); msg("Link zum Zurücksetzen wurde per E-Mail verschickt.");
+    }));
+    on("acc-setpw", ()=>busy(async ()=>{
+      if(val("acc-newpw").length < 8) throw new Error("Das Passwort braucht mindestens 8 Zeichen.");
+      await C.updatePassword(val("acc-newpw")); openAccountPage();
+    }));
+    on("acc-sync", ()=>busy(async ()=>{
+      const r = await C.syncNow(); C.lastError = null;
+      if(r.changed){ showToast("Neue Daten geladen – lädt neu…"); setTimeout(()=>location.reload(), 800); }
+      else openAccountPage();
+    }));
+    on("acc-logout", ()=>busy(async ()=>{ await C.signOut(); openAccountPage(); }));
+  }
+  window.Cloud.onChange = ()=>{
+    refreshMenuComputes();
+    if(window.Cloud.passwordRecovery && !document.getElementById("acc-newpw")) openAccountPage();
+  };
+
   function openMenuSub(title, html){
     document.getElementById("menu-sub-title").textContent = title;
     document.getElementById("menu-sub-body").innerHTML = `<div class="menu-static-page">${html}</div>`;
@@ -3435,8 +3651,6 @@
     await loadMontagePattern();
     await loadDefaultHours();
     await loadEntries();
-    await applyClearAllPatch();
-    await applyRequestedBulkEntries();
     render();
   })();
 })();
