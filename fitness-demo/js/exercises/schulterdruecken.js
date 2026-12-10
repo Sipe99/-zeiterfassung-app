@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'schulterdruecken',
   name: 'Schulterdrücken',
   equip: 'Kurzhanteln',
+  breathShift: 0.7, sway: 1,
   duration: 4.2,
   camera: { yaw: -22, pitch: 4 },
   track: 'gripL',

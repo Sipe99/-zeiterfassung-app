@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'seitheben',
   name: 'Seitheben',
   equip: 'Kurzhanteln',
+  breathShift: 0.73, sway: 1,
   duration: 4.0,
   camera: { yaw: -14, pitch: 4 },
   track: 'gripL',

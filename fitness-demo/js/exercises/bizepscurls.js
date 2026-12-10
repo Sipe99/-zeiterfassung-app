@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'bizepscurls',
   name: 'Bizepscurls',
   equip: 'Kurzhanteln',
+  breathShift: 0.75, sway: 1,
   duration: 4.6,
   camera: { yaw: -32, pitch: 6 },
   track: 'gripL',

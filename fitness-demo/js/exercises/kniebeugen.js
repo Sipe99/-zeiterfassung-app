@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'kniebeugen',
   name: 'Kniebeugen',
   equip: 'Langhantel',
+  breathShift: 0.22, sway: 0.8,
   duration: 4.8,
   camera: { yaw: 62, pitch: 8 },
   track: 'bar',

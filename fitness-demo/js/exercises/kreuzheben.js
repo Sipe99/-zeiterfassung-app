@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'kreuzheben',
   name: 'Kreuzheben',
   equip: 'Langhantel',
+  breathShift: 0.73, sway: 0.6,
   duration: 5.0,
   camera: { yaw: 64, pitch: 8 },
   track: 'bar',

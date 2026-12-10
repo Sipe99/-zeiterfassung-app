@@ -42,6 +42,8 @@
       this.yaw = 0; this.pitch = 0;
       this.highlight = true;
       this.lw = 1;
+      this.mats = MAT;
+      this.depthShadow = true;
     }
     setView(yaw, pitch) { this.yaw = yaw; this.pitch = pitch; this.Rv = M.mul(M.rx(pitch), M.ry(yaw)); }
     /* Welt -> [x, y, Tiefe] (Tiefe größer = weiter weg) */
@@ -126,17 +128,28 @@
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (const s of sh) { x0 = Math.min(x0, s.bb[0]); y0 = Math.min(y0, s.bb[1]); x1 = Math.max(x1, s.bb[2]); y1 = Math.max(y1, s.bb[3]); }
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, R = Math.max(20, Math.hypot(x1 - x0, y1 - y0) / 2);
+      const solid = sh.filter((s) => s.mat !== 'decal');
+      const MT = this.mats;
+      // weicher Schatten auf dahinterliegende Körperteile (Tiefe)
+      if (this.depthShadow) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.42)'; ctx.shadowBlur = this.k * 2.6; ctx.shadowOffsetY = this.k * 0.7;
+        ctx.beginPath();
+        for (const s of solid) s.path(ctx);
+        ctx.fillStyle = MT.skin.out; ctx.fill('nonzero');
+        ctx.restore();
+      }
       // gemeinsame Kontur
       ctx.beginPath();
-      for (const s of sh) s.path(ctx);
+      for (const s of solid) s.path(ctx);
       ctx.lineJoin = 'round';
       ctx.lineWidth = Math.max(1.6, this.k * 0.75);
-      ctx.strokeStyle = MAT.skin.out;
+      ctx.strokeStyle = MT.skin.out;
       ctx.stroke();
       for (const mk of ['skin', 'cloth', 'trim', 'sole', 'shoe', 'hair']) {
         const ss = sh.filter((s) => s.mat === mk).sort((a, b) => b.z - a.z);
         if (!ss.length) continue;
-        const m = MAT[mk];
+        const m = MT[mk] || MAT[mk];
         if (m.seam) {
           ctx.beginPath();
           for (const s of ss) s.path(ctx);
@@ -151,6 +164,15 @@
         for (const s of ss) this.sheen(s, m.hi);
         if (mk === 'skin') for (const s of ss) if (s.pr.mus) this.muscle(s, 1);
         if (mk === 'cloth') for (const s of ss) if (s.pr.mus && s.pr.over) this.muscle(s, 0.75, true);
+      }
+      for (const s of sh) {
+        if (s.mat !== 'decal' || s.r2 < 0.3) continue;
+        const vis = s.face == null ? 1 : FA.smooth(0.05, 0.5, s.face);
+        if (vis < 0.02) continue;
+        ctx.globalAlpha = vis;
+        ctx.fillStyle = s.pr.color;
+        ctx.beginPath(); s.path(ctx); ctx.fill();
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -205,9 +227,10 @@
           const gr = this.ctx.createRadialGradient(lx * 0.3, ly * 0.3, 0, 0, 0, 1);
           gr.addColorStop(0, `rgba(255,255,255,${0.16 * vis * Math.min(1, pr.def)})`);
           gr.addColorStop(0.42, 'rgba(255,255,255,0)');
-          gr.addColorStop(0.74, 'rgba(8,12,22,0)');
-          gr.addColorStop(0.93, `rgba(8,12,22,${dA})`);
-          gr.addColorStop(1, 'rgba(8,12,22,0)');
+          const dc = this.mats.skin.def || '8,12,22';
+          gr.addColorStop(0.74, `rgba(${dc},0)`);
+          gr.addColorStop(0.93, `rgba(${dc},${dA})`);
+          gr.addColorStop(1, `rgba(${dc},0)`);
           return gr;
         });
       }

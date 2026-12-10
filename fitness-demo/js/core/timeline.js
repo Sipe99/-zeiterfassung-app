@@ -50,6 +50,12 @@
   class Timeline {
     constructor(ex) {
       const base = expand(ex.base);
+      // Standardwerte, damit jeder bewegliche Wert ein eigener Kanal ist (nichts summiert sich auf)
+      const def = (o, d) => { for (const k in d) if (o[k] == null) o[k] = d[k]; };
+      def(base.root, { yaw: 0, pitch: 0, roll: 0 });
+      base.spine = base.spine || {}; def(base.spine, { lumbar: 0, thorax: 0, twist: 0, side: 0 });
+      base.neck = base.neck || {}; def(base.neck, { pitch: 0, yaw: 0 });
+      for (const k of ['L', 'R']) { def(base.arms[k], { shrug: 0, protract: 0 }); if (base.arms[k].mode === 'fk') def(base.arms[k], { flex: 0, abd: 0, rot: 0, elbow: 0, pron: 0 }); }
       this.keys = ex.keys
         .map((k) => ({ t: k.t, stop: k.stop !== false, pose: merge(clone(base), expand(k.pose || {})) }))
         .sort((a, b) => a.t - b.t);

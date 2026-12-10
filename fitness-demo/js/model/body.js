@@ -15,8 +15,35 @@
     glutes: 'Gesäß', quads: 'Oberschenkel vorne', hamstrings: 'Oberschenkel hinten', adductors: 'Adduktoren', calves: 'Waden'
   };
 
-  FA.buildBody = function (rig, act) {
+  /* Figuren: gleiche Engine und gleiches Skelett, anderes Aussehen und Detailgrad. */
+  FA.FIGURES = {
+    anatomie: {
+      name: 'Anatomie', bulk: 1, face: false,
+      mats: {
+        skin: { c: ['#d3dbe6', '#8590a3', '#2a3140'], hi: 0.3, out: 'rgba(4,6,11,.92)', def: '8,12,22' },
+        cloth: { c: ['#3a4150', '#1b1f28', '#0b0d12'], hi: 0.1, seam: true },
+        shoe: { c: ['#4a5262', '#262b35', '#10131a'], hi: 0.16, seam: true },
+        sole: { c: ['#f2f4f7', '#c4c9d1', '#7d8490'], hi: 0.1, seam: true },
+        hair: { c: ['#3b3632', '#211e1b', '#0d0c0b'], hi: 0.12, seam: true }
+      }
+    },
+    athlet: {
+      name: 'Athlet', bulk: 1.05, face: true,
+      mats: {
+        skin: { c: ['#f6cfac', '#c48a62', '#4e2c19'], hi: 0.26, out: 'rgba(28,12,5,.9)', def: '74,32,14' },
+        cloth: { c: ['#41548a', '#1f2b4c', '#0b1122'], hi: 0.12, seam: true },
+        shoe: { c: ['#ffffff', '#dde1e7', '#8b929d'], hi: 0.2, seam: true },
+        sole: { c: ['#ff9a6a', '#ff5a36', '#a3301a'], hi: 0.1, seam: true },
+        hair: { c: ['#5a3f2c', '#2e1f14', '#110a06'], hi: 0.16, seam: true }
+      }
+    }
+  };
+
+  FA.buildBody = function (rig, act, fig) {
     act = act || {};
+    fig = fig || FA.FIGURES.anatomie;
+    const breath = (rig.pose && rig.pose.breath) || 0;
+    const B = fig.bulk;
     const groups = [];
     const G = (name, bias) => { const g = FA.group(name, 'body', [], bias); groups.push(g); return g; };
     const ell = (g, f, c, r, mat, extra) => g.prims.push(Prim.ell(f, c, r, mat || 'skin', extra));
@@ -25,7 +52,7 @@
     const mus = (g, f, id, c, r, o) => {
       o = o || {};
       const a = act[id] || 0, b = o.bulge == null ? 0.1 : o.bulge;
-      const rr = [r[0] * (1 + b * a), r[1] * (1 - 0.3 * b * a), r[2] * (1 + b * a * 1.3)];
+      const rr = [r[0] * B * (1 + b * a), r[1] * (1 - 0.3 * b * a), r[2] * B * (1 + b * a * 1.3)];
       const n = o.n || V.norm([c[0], 0, c[2]]);
       g.prims.push(Prim.ell(f, c, rr, o.mat || 'skin', { mus: id, act: a, n: F.dir(f, n), rot: o.rot, over: o.over, def: o.def == null ? 1 : o.def }));
     };
@@ -39,7 +66,7 @@
     }
     ell(T, f.lumbar, [0, 6, 1], [13.5, 12.5, 10]);
     ell(T, f.lumbar, [0, 15, 2.2], [13.2, 8.5, 9.6]);
-    ell(T, f.thorax, [0, 14, 0], [15.5, 16, 11.5]);
+    ell(T, f.thorax, [0, 14, 0.3 * breath], [15.5 * (1 + 0.012 * breath), 16, 11.5 * (1 + 0.03 * breath)]);
     for (const sg of [1, -1]) {
       ell(T, f.thorax, [sg * 14.5, 25, -1], [7, 5.5, 7]);
       mus(T, f.thorax, 'chest', [sg * 7.6, 20, 8.6], [8.6, 6.6, 4.6], { n: [sg * 0.25, 0.1, 1], rot: M.rz(sg * 8), bulge: 0.12 });
@@ -60,7 +87,23 @@
     ell(H, f.head, [0, 9.5, 3.8], [6.6, 7.2, 6.6]);
     ell(H, f.head, [0, 13.5, 9.7], [1.3, 2.3, 1.6]);
     for (const sg of [1, -1]) ell(H, f.head, [sg * 7.9, 13.5, -0.5], [1.4, 3, 2.1]);
-    ell(H, f.head, [0, 19.8, -1.3], [8.4, 6, 9.2], 'hair');
+    ell(H, f.head, [0, 19.8, -1.3], fig.face ? [8.3, 5.6, 9.1] : [8.4, 6, 9.2], 'hair');
+    /* Details (Decals): werden nur gezeichnet, wenn ihre Fläche zur Kamera zeigt */
+    const dec = (g, fr, c, r, color, n, rot) => g.prims.push(Prim.ell(fr, c, r, 'decal', { color, n: F.dir(fr, n), rot }));
+    if (fig.face) {
+      for (const sg of [1, -1]) {
+        dec(H, f.head, [sg * 3.1, 15.7, 9.35], [1.9, 0.5, 0.5], 'rgba(46,28,16,.9)', [sg * 0.3, 0.1, 1], FA.M.rz(-sg * 6));
+        dec(H, f.head, [sg * 3, 14.2, 9.25], [1.15, 0.55, 0.4], 'rgba(30,18,12,.85)', [sg * 0.3, 0, 1]);
+        dec(H, f.head, [sg * 7.7, 16, 1.6], [0.7, 3.4, 2.6], 'rgba(46,30,20,.75)', [sg, 0, 0.2]);
+      }
+      dec(H, f.head, [0, 9.4, 10.15], [1.7, 0.32, 0.4], 'rgba(110,45,35,.75)', [0, 0, 1]);
+      dec(H, f.head, [0, 8.3, 5.4], [6.1, 4.2, 6.5], 'rgba(70,45,32,.13)', [0, -0.2, 1]);
+      for (const sg of [1, -1]) {
+        dec(T, f.thorax, [sg * 8.4, 17.8, 13.05], [0.75, 0.65, 0.3], 'rgba(130,64,44,.75)', [sg * 0.2, 0, 1]);
+        dec(T, f.thorax, [sg * 8, 26.3, 8.6], [6.5, 0.6, 1.4], 'rgba(255,235,215,.22)', [sg * 0.1, 0.4, 1], FA.M.rz(sg * 10));
+      }
+      dec(T, f.lumbar, [0, -0.8, 10.5], [0.6, 0.95, 0.3], 'rgba(90,40,20,.7)', [0, 0, 1]);
+    }
 
     /* ---------- Arme ---------- */
     for (const [k, sg] of [['L', 1], ['R', -1]]) {
@@ -80,6 +123,10 @@
       const Fo = G('fore' + k, -3.5);
       cap(Fo, fo.o, F.pt(fo, [0, -P.fore, 0]), 4.3, 2.8);
       mus(Fo, fo, 'forearms', [sg * 0.6, -7.5, 0.4], [4.8, 9, 4], { n: [0, 0, 1], bulge: 0.08 });
+      if (fig.face) {
+        dec(Fo, fo, [sg * 1.4, -12, 3.9], [0.32, 7.5, 0.3], 'rgba(95,55,60,.32)', [sg * 0.2, 0, 1], FA.M.rz(sg * 6));
+        dec(U, up, [sg * 1.7, -19, 5.3], [0.3, 5.5, 0.3], 'rgba(95,55,60,.28)', [sg * 0.2, 0, 1]);
+      }
 
       const Ha = G('hand' + k, -4.5);
       if (ha.flat) {
@@ -105,6 +152,7 @@
       mus(Th, th, 'adductors', [-sg * 4.2, -11, 0], [4, 11, 5.5], { n: [-sg, 0, 0], bulge: 0.06 });
       ell(Th, th, [0, -42.5, 4.4], [2.6, 3, 1.6]);
       cap(Th, F.pt(th, [0, 1.5, -0.6]), F.pt(th, [0, -16.5, 0.5]), 9.1, 8.3, 'cloth');
+      if (fig.face) dec(Th, th, [sg * 9.15, -7, 0], [0.6, 9, 0.7], 'rgba(255,110,70,.95)', [sg, 0, 0]);
 
       const Sh = G('shank' + k, -1.5);
       cap(Sh, sh.o, F.pt(sh, [0, -P.shank, 0]), 5.4, 3.3);

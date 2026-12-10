@@ -9,9 +9,9 @@
   FA.registerExercise = (ex) => FA.exercises.push(ex);
 
   /* Baut die komplette Szene (Körper + Geräte) für eine Pose. */
-  FA.buildScene = function (ex, pose) {
+  FA.buildScene = function (ex, pose, fig) {
     const rig = FA.solveRig(pose);
-    const groups = FA.buildBody(rig, pose.act);
+    const groups = FA.buildBody(rig, pose.act, fig);
     if (ex.scene) for (const g of ex.scene(rig, pose, FA.Props) || []) groups.push(g);
     return { rig, groups };
   };
@@ -24,6 +24,8 @@
       this.yaw = 0; this.pitch = 8; this.tYaw = 0; this.tPitch = 8;
       this.fit = null; this.view = { k: 3, ox: 0, oy: 0 };
       this.showPath = false;
+      this.life = true;
+      this.fig = FA.FIGURES.anatomie;
       this.listeners = [];
       this.last = 0; this.fpsAcc = 0; this.fpsN = 0; this.fps = 60;
       this.resize();
@@ -113,8 +115,11 @@
       r.k = this.view.k; r.ox = this.view.ox; r.oy = this.view.oy;
       r.setView(this.yaw, this.pitch);
       const pose = this.tl.sample(this.u);
+      if (this.life) FA.Life.apply(pose, this.time, this.u, this.rep, this.ex);
+      else pose.breath = 0;
       this.pose = pose;
-      const { rig, groups } = FA.buildScene(this.ex, pose);
+      r.mats = this.fig.mats;
+      const { rig, groups } = FA.buildScene(this.ex, pose, this.fig);
       this.rig = rig;
       // Hintergrund-Lichtkegel hinter der Figur
       const c = r.P(rig.f.thorax.o);

@@ -4,6 +4,7 @@ FA.registerExercise({
   id: 'bankdruecken',
   name: 'Bankdrücken',
   equip: 'Langhantel & Flachbank',
+  breathShift: 0.22, sway: 0.25,
   duration: 4.4,
   camera: { yaw: 40, pitch: 22 },
   track: 'bar',

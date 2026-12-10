@@ -67,6 +67,15 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 input[type=range]:focus-visible{outline:2px solid var(--cool);outline-offset:2px;border-radius:6px}
 .chip{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:var(--bg2);font-weight:600;cursor:pointer}
 .chip[aria-pressed=true]{background:rgba(124,200,255,.16);border-color:rgba(124,200,255,.5);color:#cfe9ff}
+.figrow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.figlabel{font-size:13px;color:var(--mut)}
+.figsel{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--bg2);border:1px solid var(--line)}
+.figsel button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0 14px;min-height:40px;border-radius:10px;font-weight:600;color:var(--mut);cursor:pointer}
+.figsel button[aria-pressed=true]{background:rgba(255,255,255,.1);color:var(--ink)}
+.figsel button:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.sw{width:16px;height:16px;border-radius:50%;flex:none}
+.sw-a{background:linear-gradient(135deg,#d3dbe6,#5c6678)}
+.sw-b{background:linear-gradient(135deg,#f6cfac,#8a5636)}
 .toggles{display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:12px}
 .tg{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;min-height:40px;user-select:none}
 .tg input{position:absolute;opacity:0;width:1px;height:1px}

@@ -94,18 +94,25 @@
   speed.addEventListener('input', () => setSpeed(+speed.value, true));
   $('slow').addEventListener('click', () => setSpeed(player.speed <= 0.3 ? 1 : 0.25));
 
-  /* Schalter */
-  const skinAnat = FA.MAT.skin.c.slice();
-  const skinWarm = ['#f0c6a4', '#c48a62', '#5e3a26'];
+  /* Figur + Schalter */
+  function setFig(id) {
+    if (!FA.FIGURES[id]) id = 'anatomie';
+    player.fig = FA.FIGURES[id];
+    document.querySelectorAll('#figSel button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === id)));
+    store.set('fig', id);
+  }
+  $('figSel').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) setFig(b.dataset.f); });
+  setFig(store.get('fig') || 'athlet');
+  const TG = ['tMuscles', 'tPath', 'tLife'];
   function applyToggles() {
     player.r.highlight = $('tMuscles').checked;
     player.showPath = $('tPath').checked;
-    FA.MAT.skin.c = $('tSkin').checked ? skinWarm : skinAnat;
-    store.set('tg', ['tMuscles', 'tPath', 'tSkin'].map((id) => ($(id).checked ? 1 : 0)).join(''));
+    player.life = $('tLife').checked;
+    store.set('tg2', TG.map((id) => ($(id).checked ? 1 : 0)).join(''));
   }
-  const saved = store.get('tg');
-  if (saved && saved.length === 3) ['tMuscles', 'tPath', 'tSkin'].forEach((id, i) => ($(id).checked = saved[i] === '1'));
-  ['tMuscles', 'tPath', 'tSkin'].forEach((id) => $(id).addEventListener('change', applyToggles));
+  const saved = store.get('tg2');
+  if (saved && saved.length === 3) TG.forEach((id, i) => ($(id).checked = saved[i] === '1'));
+  TG.forEach((id) => $(id).addEventListener('change', applyToggles));
   applyToggles();
 
   /* Zeitleiste: ziehen = Bewegung Bild für Bild ansehen */
