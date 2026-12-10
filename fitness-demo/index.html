@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitness-Animation Demo</title>
+<meta name="claude:search" content="Interaktive Demo einer Fitnessanimation in 3D und 2D: ein athletisches Modell (Anime-Held Kai im Cel-Shading-Stil, realistischer Athlet oder Anatomiefigur) führt acht Kraftübungen wie Bizepscurls, Kniebeugen, Bankdrücken und Kreuzheben flüssig aus. Man wählt Übungen, steuert Tempo, Zeitlupe und Bewegungsphasen, dreht die Ansicht und sieht die aktiven Muskeln farbig leuchten. Dunkles Design im Stil einer Premium-Trainings-App.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/demo.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="12" width="5" height="8" rx="1.5"/><rect x="24" y="12" width="5" height="8" rx="1.5"/><rect x="8" y="9" width="3.5" height="14" rx="1.2"/><rect x="20.5" y="9" width="3.5" height="14" rx="1.2"/><rect x="11.5" y="14.8" width="9" height="2.4" rx="1"/></svg>
+    <div><h1>Fitness-Animation</h1><p>Demo · Skelettanimation in 3D und 2D</p></div>
+  </div>
+  <span class="fps" id="fps">60 FPS</span>
+</header>
+
+<nav class="exlist" id="exList" aria-label="Übung wählen"></nav>
+
+<main class="layout">
+  <section class="stagecol">
+    <div class="stage" id="stage">
+      <canvas id="cv" aria-label="Animiertes Fitnessmodell"></canvas>
+      <canvas id="cv3" aria-label="Animiertes Fitnessmodell in 3D" hidden></canvas>
+      <div class="hud tl">
+        <div class="exname" id="exName">Bizepscurls</div>
+        <div class="phase" id="phasePill"><i></i><span>Ausgangsposition</span></div>
+      </div>
+      <div class="hud tr"><div class="rep"><b id="repNum">1</b><small>Wdh.</small></div></div>
+      <div class="hud bl hint" id="hint">Ziehen zum Drehen · Doppeltippen setzt die Ansicht zurück</div>
+      <div class="hud br views" id="views" role="group" aria-label="Ansicht">
+        <button data-v="front">Vorne</button><button data-v="angle">Schräg</button><button data-v="side">Seite</button><button data-v="back">Hinten</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="timeline" aria-label="Bewegungsphasen, zum Ansehen ziehen">
+      <div class="segs" id="segs"></div>
+      <div class="head" id="playhead"></div>
+    </div>
+    <div class="seglabels" id="segLabels"></div>
+
+    <div class="controls">
+      <button class="play" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" id="playIcon"></svg></button>
+      <button class="ctl" id="reset" aria-label="Zurücksetzen"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.6 4.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="speed">
+        <label for="speed">Tempo <output id="speedOut">1,00×</output></label>
+        <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1">
+      </div>
+      <button class="chip" id="slow" aria-pressed="false">Zeitlupe</button>
+    </div>
+    <div class="figrow">
+      <span class="figlabel">Darstellung</span>
+      <div class="figsel" id="modeSel" role="group" aria-label="Darstellung wählen">
+        <button data-m="3d" disabled>3D</button>
+        <button data-m="2d">2D</button>
+      </div>
+      <span class="figlabel">Figur</span>
+      <div class="figsel" id="figSel" role="group" aria-label="Figur wählen">
+        <button data-f="anatomie"><i class="sw sw-a"></i>Anatomie</button>
+        <button data-f="kai"><i class="sw sw-c"></i>Kai</button>
+        <button data-f="athlet"><i class="sw sw-b"></i>Athlet</button>
+      </div>
+    </div>
+    <div class="toggles">
+      <label class="tg"><input type="checkbox" id="tMuscles" checked><span></span>Aktive Muskeln</label>
+      <label class="tg"><input type="checkbox" id="tPath"><span></span>Bewegungsbahn</label>
+      <label class="tg"><input type="checkbox" id="tLife" checked><span></span>Natürliche Bewegung</label>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Beanspruchte Muskeln</h2>
+      <p class="sub" id="equip"></p>
+      <ul class="muscles" id="muscleList"></ul>
+    </section>
+    <section class="card">
+      <h2>Bewegungsphasen</h2>
+      <p class="sub" id="tempo"></p>
+      <ol class="phases" id="phaseList"></ol>
+    </section>
+    <section class="card">
+      <h2>Ausführung</h2>
+      <ul class="cues" id="cues"></ul>
+    </section>
+    <section class="card tech">
+      <h2>So funktioniert die Demo</h2>
+      <p>Das Modell ist ein 3D-Skelett aus 20 Gelenken, das flach auf ein Canvas projiziert wird. Jede Übung besteht nur aus wenigen Schlüsselposen; die Engine rechnet daraus 60 Bilder pro Sekunde mit weichem Beschleunigen und Abbremsen. Hände und Füße werden per inverser Kinematik an Hantel, Stange oder Boden „festgehalten“.</p>
+      <p>3D-Ansicht: echte WebGL-Szene (three.js) mit Cel-Shading und Konturen im Anime-Stil, Licht und Schatten. 2D und 3D, und alle drei Figuren, nutzen dasselbe Skelett und dieselben Bewegungsdaten; nur das Aussehen wechselt. „Natürliche Bewegung“ legt Atmung, leichte Gewichtsverlagerung, kleine Unterschiede je Wiederholung und Muskelzittern bei voller Anspannung darüber.</p>
+      <p>Tasten: Leertaste = Play/Pause, ← → = Bild für Bild, 1–8 = Übung.</p>
+    </section>
+  </aside>
+</main>
+
+<script src="js/core/math3d.js"></script>
+<script src="js/core/timeline.js"></script>
+<script src="js/core/prims.js"></script>
+<script src="js/core/renderer.js"></script>
+<script src="js/model/skeleton.js"></script>
+<script src="js/model/body.js"></script>
+<script src="js/model/props.js"></script>
+<script src="js/core/life.js"></script>
+<script src="js/core/player.js"></script>
+<script src="js/exercises/bizepscurls.js"></script>
+<script src="js/exercises/bankdruecken.js"></script>
+<script src="js/exercises/kniebeugen.js"></script>
+<script src="js/exercises/liegestuetze.js"></script>
+<script src="js/exercises/schulterdruecken.js"></script>
+<script src="js/exercises/kreuzheben.js"></script>
+<script src="js/exercises/latzug.js"></script>
+<script src="js/exercises/seitheben.js"></script>
+<script src="js/ui/app.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/effects/OutlineEffect.js":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/effects/OutlineEffect.js"}}</script>
+<script type="module" src="js/three/render3d.js"></script>
+</body>
+</html>
