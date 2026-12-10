@@ -26,6 +26,8 @@
       this.showPath = false;
       this.life = true;
       this.fig = FA.FIGURES.anatomie;
+      this.mode = '2d';
+      this.cv3 = null;
       this.listeners = [];
       this.last = 0; this.fpsAcc = 0; this.fpsN = 0; this.fps = 60;
       this.resize();
@@ -121,6 +123,12 @@
       r.mats = this.fig.mats;
       const { rig, groups } = FA.buildScene(this.ex, pose, this.fig);
       this.rig = rig;
+      if (this.mode === '3d' && FA.R3D) {
+        if (!this.r3d) this.r3d = new FA.R3D(this.cv3);
+        this.r3d.highlight = r.highlight;
+        this.r3d.render(this, groups, rig);
+        return;
+      }
       // Hintergrund-Lichtkegel hinter der Figur
       const c = r.P(rig.f.thorax.o);
       const bg = ctx.createRadialGradient(c[0], c[1] - 20, 0, c[0], c[1], Math.max(W, H) * 0.62);

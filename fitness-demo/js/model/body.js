@@ -25,7 +25,21 @@
         shoe: { c: ['#4a5262', '#262b35', '#10131a'], hi: 0.16, seam: true },
         sole: { c: ['#f2f4f7', '#c4c9d1', '#7d8490'], hi: 0.1, seam: true },
         hair: { c: ['#3b3632', '#211e1b', '#0d0c0b'], hi: 0.12, seam: true }
-      }
+      },
+      toon: { skin: '#b9c3d2', cloth: '#262b35', shoe: '#2f3540', sole: '#e8ebef', hair: '#2a2623' }
+    },
+    kai: {
+      name: 'Kai', bulk: 1.08, face: true, anime: true, head: 1.1,
+      mats: {
+        skin: { c: ['#ffd9bc', '#e0a07a', '#6b3a22'], hi: 0.3, out: 'rgba(30,12,6,.95)', def: '120,50,25' },
+        cloth: { c: ['#3a3f4a', '#16181d', '#060709'], hi: 0.14, seam: true },
+        band: { c: ['#ffa36e', '#ff5a36', '#9b2a12'], hi: 0.2, seam: true },
+        shoe: { c: ['#ffa36e', '#ff5a36', '#8e2810'], hi: 0.2, seam: true },
+        sole: { c: ['#ffffff', '#e4e7ec', '#9aa1ab'], hi: 0.1, seam: true },
+        hair: { c: ['#4a5a80', '#1c2236', '#07090f'], hi: 0.2, seam: true },
+        eye: { c: ['#ffffff', '#f2f2f2', '#cfd3da'], hi: 0, seam: false }
+      },
+      toon: { skin: '#ffcfa8', cloth: '#22252d', band: '#ff6a3a', shoe: '#ff6a3a', sole: '#f4f5f7', hair: '#2a3350', eye: '#ffffff' }
     },
     athlet: {
       name: 'Athlet', bulk: 1.05, face: true,
@@ -35,7 +49,8 @@
         shoe: { c: ['#ffffff', '#dde1e7', '#8b929d'], hi: 0.2, seam: true },
         sole: { c: ['#ff9a6a', '#ff5a36', '#a3301a'], hi: 0.1, seam: true },
         hair: { c: ['#5a3f2c', '#2e1f14', '#110a06'], hi: 0.16, seam: true }
-      }
+      },
+      toon: { skin: '#e9b48d', cloth: '#2c3b66', shoe: '#f4f5f7', sole: '#ff6a3a', hair: '#3a281b' }
     }
   };
 
@@ -83,21 +98,38 @@
 
     /* ---------- Kopf (bewusst gesichtslos wie eine Anatomiefigur) ---------- */
     const H = G('head', -2);
-    ell(H, f.head, [0, 15, 0.5], [8, 10.3, 9.4]);
-    ell(H, f.head, [0, 9.5, 3.8], [6.6, 7.2, 6.6]);
-    ell(H, f.head, [0, 13.5, 9.7], [1.3, 2.3, 1.6]);
-    for (const sg of [1, -1]) ell(H, f.head, [sg * 7.9, 13.5, -0.5], [1.4, 3, 2.1]);
-    ell(H, f.head, [0, 19.8, -1.3], fig.face ? [8.3, 5.6, 9.1] : [8.4, 6, 9.2], 'hair');
+    const hs = fig.head || 1;
+    const hf = hs === 1 ? f.head : { o: f.head.o, R: f.head.R.map((v) => v * hs) };
+    ell(H, hf, [0, 15, 0.5], [8, 10.3, 9.4]);
+    ell(H, hf, [0, 9.5, 3.8], [6.6, 7.2, 6.6]);
+    ell(H, hf, [0, 13.5, 9.7], [1.3, 2.3, 1.6]);
+    for (const sg of [1, -1]) ell(H, hf, [sg * 7.9, 13.5, -0.5], [1.4, 3, 2.1]);
+    ell(H, hf, [0, 19.8, -1.3], fig.face ? [8.3, 5.6, 9.1] : [8.4, 6, 9.2], 'hair');
     /* Details (Decals): werden nur gezeichnet, wenn ihre Fläche zur Kamera zeigt */
     const dec = (g, fr, c, r, color, n, rot) => g.prims.push(Prim.ell(fr, c, r, 'decal', { color, n: F.dir(fr, n), rot }));
-    if (fig.face) {
+    if (fig.anime) {
       for (const sg of [1, -1]) {
-        dec(H, f.head, [sg * 3.1, 15.7, 9.35], [1.9, 0.5, 0.5], 'rgba(46,28,16,.9)', [sg * 0.3, 0.1, 1], FA.M.rz(-sg * 6));
-        dec(H, f.head, [sg * 3, 14.2, 9.25], [1.15, 0.55, 0.4], 'rgba(30,18,12,.85)', [sg * 0.3, 0, 1]);
-        dec(H, f.head, [sg * 7.7, 16, 1.6], [0.7, 3.4, 2.6], 'rgba(46,30,20,.75)', [sg, 0, 0.2]);
+        ell(H, hf, [sg * 3.15, 14.5, 8.75], [1.75, 1.45, 0.75], 'eye');
+        dec(H, hf, [sg * 3.05, 14.4, 9.35], [1.05, 1.2, 0.35], '#ff7a2e', [sg * 0.25, 0, 1]);
+        dec(H, hf, [sg * 3.05, 14.3, 9.6], [0.55, 0.7, 0.2], '#2a1206', [sg * 0.25, 0, 1]);
+        dec(H, hf, [sg * 2.6, 14.95, 9.8], [0.36, 0.36, 0.15], '#ffffff', [sg * 0.25, 0, 1]);
+        dec(H, hf, [sg * 3.2, 16.55, 9.2], [2.1, 0.42, 0.55], '#1c2236', [sg * 0.25, 0.1, 1], FA.M.rz(sg * 12));
       }
-      dec(H, f.head, [0, 9.4, 10.15], [1.7, 0.32, 0.4], 'rgba(110,45,35,.75)', [0, 0, 1]);
-      dec(H, f.head, [0, 8.3, 5.4], [6.1, 4.2, 6.5], 'rgba(70,45,32,.13)', [0, -0.2, 1]);
+      dec(H, hf, [0, 9.6, 10.1], [1.3, 0.28, 0.4], 'rgba(140,55,40,.8)', [0, 0, 1]);
+      ell(H, hf, [0, 17.6, -0.6], [8.55, 1.5, 9.7], 'band');
+      // Stachelfrisur aus gestreckten Ellipsoiden (eigenes Design)
+      const SP = [[0, 23.6, -1.5, -22, 0], [-4.2, 23, -0.8, -16, 28], [4.2, 23, -0.8, -16, -28], [-6.4, 20.8, -4.5, -48, 46], [6.4, 20.8, -4.5, -48, -46], [0, 21.5, -6.8, -68, 0], [-3, 21.6, 5.2, 42, 18], [3.2, 21.8, 5, 38, -22], [0, 22.6, 4.2, 30, 0]];
+      for (const [x, y, z, ax, az] of SP) ell(H, hf, [x, y, z], [2.4, 5.6, 2.6], 'hair', { rot: FA.M.chain(FA.M.rz(az), FA.M.rx(ax)) });
+    } else if (fig.face) {
+      for (const sg of [1, -1]) {
+        dec(H, hf, [sg * 3.1, 15.7, 9.35], [1.9, 0.5, 0.5], 'rgba(46,28,16,.9)', [sg * 0.3, 0.1, 1], FA.M.rz(-sg * 6));
+        dec(H, hf, [sg * 3, 14.2, 9.25], [1.15, 0.55, 0.4], 'rgba(30,18,12,.85)', [sg * 0.3, 0, 1]);
+        dec(H, hf, [sg * 7.7, 16, 1.6], [0.7, 3.4, 2.6], 'rgba(46,30,20,.75)', [sg, 0, 0.2]);
+      }
+      dec(H, hf, [0, 9.4, 10.15], [1.7, 0.32, 0.4], 'rgba(110,45,35,.75)', [0, 0, 1]);
+    }
+    if (fig.face) {
+      if (!fig.anime) dec(H, hf, [0, 8.3, 5.4], [6.1, 4.2, 6.5], 'rgba(70,45,32,.13)', [0, -0.2, 1]);
       for (const sg of [1, -1]) {
         dec(T, f.thorax, [sg * 8.4, 17.8, 13.05], [0.75, 0.65, 0.3], 'rgba(130,64,44,.75)', [sg * 0.2, 0, 1]);
         dec(T, f.thorax, [sg * 8, 26.3, 8.6], [6.5, 0.6, 1.4], 'rgba(255,235,215,.22)', [sg * 0.1, 0.4, 1], FA.M.rz(sg * 10));
@@ -123,7 +155,8 @@
       const Fo = G('fore' + k, -3.5);
       cap(Fo, fo.o, F.pt(fo, [0, -P.fore, 0]), 4.3, 2.8);
       mus(Fo, fo, 'forearms', [sg * 0.6, -7.5, 0.4], [4.8, 9, 4], { n: [0, 0, 1], bulge: 0.08 });
-      if (fig.face) {
+      if (fig.anime) ell(Fo, fo, [0, -23.2, 0], [3.5, 1.9, 3.5], 'band');
+      if (fig.face && !fig.anime) {
         dec(Fo, fo, [sg * 1.4, -12, 3.9], [0.32, 7.5, 0.3], 'rgba(95,55,60,.32)', [sg * 0.2, 0, 1], FA.M.rz(sg * 6));
         dec(U, up, [sg * 1.7, -19, 5.3], [0.3, 5.5, 0.3], 'rgba(95,55,60,.28)', [sg * 0.2, 0, 1]);
       }
@@ -152,7 +185,7 @@
       mus(Th, th, 'adductors', [-sg * 4.2, -11, 0], [4, 11, 5.5], { n: [-sg, 0, 0], bulge: 0.06 });
       ell(Th, th, [0, -42.5, 4.4], [2.6, 3, 1.6]);
       cap(Th, F.pt(th, [0, 1.5, -0.6]), F.pt(th, [0, -16.5, 0.5]), 9.1, 8.3, 'cloth');
-      if (fig.face) dec(Th, th, [sg * 9.15, -7, 0], [0.6, 9, 0.7], 'rgba(255,110,70,.95)', [sg, 0, 0]);
+      if (fig.face) dec(Th, th, [sg * 9.15, -7, 0], [0.6, 9, 0.7], fig.anime ? '#ff6a3a' : 'rgba(255,110,70,.95)', [sg, 0, 0]);
 
       const Sh = G('shank' + k, -1.5);
       cap(Sh, sh.o, F.pt(sh, [0, -P.shank, 0]), 5.4, 3.3);

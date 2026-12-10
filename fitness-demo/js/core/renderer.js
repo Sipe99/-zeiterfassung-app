@@ -146,7 +146,7 @@
       ctx.lineWidth = Math.max(1.6, this.k * 0.75);
       ctx.strokeStyle = MT.skin.out;
       ctx.stroke();
-      for (const mk of ['skin', 'cloth', 'trim', 'sole', 'shoe', 'hair']) {
+      for (const mk of ['skin', 'cloth', 'band', 'eye', 'sole', 'shoe', 'hair']) {
         const ss = sh.filter((s) => s.mat === mk).sort((a, b) => b.z - a.z);
         if (!ss.length) continue;
         const m = MT[mk] || MAT[mk];

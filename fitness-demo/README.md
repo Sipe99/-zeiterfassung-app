@@ -1,7 +1,7 @@
-# Fitness-Animation – Demo (2D)
+# Fitness-Animation – Demo (3D und 2D)
 
 Eigenständige Demo für ein hochwertiges Animationssystem. Sie ändert nichts an der bestehenden App.
-Öffnen: `index.html` im Browser (funktioniert auch direkt per Doppelklick, ohne Server und ohne Build).
+Öffnen: `index.html` im Browser. Die 2D-Ansicht läuft auch per Doppelklick; die 3D-Ansicht braucht einen Webserver (z. B. `python3 -m http.server` im Ordner), weil Browser JavaScript-Module von der Festplatte blockieren.
 
 ## Aufbau (getrennte Schichten)
 
@@ -17,6 +17,8 @@ Eigenständige Demo für ein hochwertiges Animationssystem. Sie ändert nichts a
 | `js/model/body.js` | Fitnessmodell: Körperformen, Muskelgruppen und Figuren (`FA.FIGURES`: Anatomie, Athlet) |
 | `js/model/props.js` | Geräte: Kurzhantel, Langhantel, Bank, Boxen |
 | `js/exercises/*.js` | Bewegungsdaten je Übung (eine Datei pro Übung) |
+| `js/three/render3d.js` | 3D-Renderer (WebGL mit three.js): Cel-Shading, Konturen, Licht, Schatten |
+| (extern) | three.js 0.160 (MIT-Lizenz), geladen von cdn.jsdelivr.net |
 | `js/ui/app.js` + `css/demo.css` | Demo-Oberfläche |
 
 ## Neue Übung hinzufügen
@@ -33,4 +35,4 @@ dadurch ist jede Übung aus jedem Blickwinkel darstellbar.
 
 ## Figuren
 
-Alle Figuren teilen Skelett und Bewegungsdaten. Eine neue Figur ist ein Eintrag in `FA.FIGURES` (Farben, Muskelmasse, Detailgrad) in `body.js`.
+Alle Figuren teilen Skelett und Bewegungsdaten. Figuren: Kai (Anime-Stil), Athlet (realistisch), Anatomie (grau). Eine neue Figur ist ein Eintrag in `FA.FIGURES` (Farben, Muskelmasse, Detailgrad) in `body.js`.

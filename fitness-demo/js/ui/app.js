@@ -94,6 +94,22 @@
   speed.addEventListener('input', () => setSpeed(+speed.value, true));
   $('slow').addEventListener('click', () => setSpeed(player.speed <= 0.3 ? 1 : 0.25));
 
+  /* Darstellung 2D / 3D */
+  player.cv3 = $('cv3');
+  function setMode(m) {
+    if (m === '3d' && !FA.R3D) m = '2d';
+    player.mode = m;
+    $('cv3').hidden = m !== '3d';
+    $('cv').hidden = m === '3d';
+    document.querySelectorAll('#modeSel button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+    store.set('mode', m);
+  }
+  $('modeSel').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b && !b.disabled) setMode(b.dataset.m); });
+  const wantMode = store.get('mode') || '3d';
+  FA.on3D = () => { document.querySelector('#modeSel [data-m="3d"]').disabled = false; setMode(wantMode); };
+  setMode('2d');
+  if (FA.R3D) FA.on3D();
+
   /* Figur + Schalter */
   function setFig(id) {
     if (!FA.FIGURES[id]) id = 'anatomie';
@@ -102,7 +118,7 @@
     store.set('fig', id);
   }
   $('figSel').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) setFig(b.dataset.f); });
-  setFig(store.get('fig') || 'athlet');
+  setFig(store.get('fig') || 'kai');
   const TG = ['tMuscles', 'tPath', 'tLife'];
   function applyToggles() {
     player.r.highlight = $('tMuscles').checked;
