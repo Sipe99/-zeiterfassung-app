@@ -1485,10 +1485,44 @@
     sheetTitle.textContent = existing ? "Eintrag bearbeiten" : "Neuer Eintrag";
     renderSheetBody(existing ? existing.note : "");
     overlay.classList.add("open");
+    entrySnapshot = draftState();
   }
-  function closeSheet(){ overlay.classList.remove("open"); if(recognizing) stopVoice(); menuManagerActive = false; }
-  document.getElementById("sheet-close").onclick = closeSheet;
-  overlay.addEventListener("click", (e)=>{ if(e.target===overlay) closeSheet(); });
+  function closeSheet(){ overlay.classList.remove("open"); if(recognizing) stopVoice(); menuManagerActive = false; entrySnapshot = null; }
+
+  /* Schutz vor Datenverlust: Stand beim Öffnen merken, beim Schließen vergleichen */
+  let entrySnapshot = null;
+  function draftState(){
+    const ta = document.getElementById("note-input");
+    const di = document.getElementById("date-input");
+    return JSON.stringify({
+      date: di ? di.value : editingDate,
+      blocks: draftBlocks,
+      pending: pendingBlock,
+      cat: draftCategoryText,
+      site: draftSiteText,
+      note: ta ? ta.value : draftNoteBackup
+    });
+  }
+  function hasUnsavedEntry(){
+    return overlay.classList.contains("open") && entrySnapshot !== null && draftState() !== entrySnapshot;
+  }
+  function requestCloseSheet(){
+    if(hasUnsavedEntry()){
+      showConfirmPopup("Änderungen verwerfen?", closeSheet, "Verwerfen");
+    }else{
+      closeSheet();
+    }
+  }
+  document.getElementById("sheet-close").onclick = requestCloseSheet;
+  overlay.addEventListener("click", (e)=>{ if(e.target===overlay) requestCloseSheet(); });
+  document.addEventListener("keydown", (e)=>{
+    if(e.key !== "Escape" || !overlay.classList.contains("open")) return;
+    if(document.getElementById("confirm-overlay").classList.contains("open")) return;
+    requestCloseSheet();
+  });
+  window.addEventListener("beforeunload", (e)=>{
+    if(hasUnsavedEntry()){ e.preventDefault(); e.returnValue = ""; }
+  });
   document.getElementById("fab-add").onclick = ()=>openEntrySheet(todayStr());
 
   function renderSheetBody(noteValue){
@@ -2632,10 +2666,11 @@
   document.getElementById("warning-ok").onclick = ()=>{
     document.getElementById("warning-overlay").classList.remove("open");
   };
-  function showConfirmPopup(msg, onConfirm){
+  function showConfirmPopup(msg, onConfirm, okLabel){
     document.getElementById("confirm-text").textContent = msg;
     document.getElementById("confirm-overlay").classList.add("open");
     const okBtn = document.getElementById("confirm-ok");
+    okBtn.textContent = okLabel || "Löschen";
     const cancelBtn = document.getElementById("confirm-cancel");
     const close = ()=>document.getElementById("confirm-overlay").classList.remove("open");
     okBtn.onclick = async ()=>{ close(); await onConfirm(); };
